@@ -28,57 +28,98 @@ def setup_chinese_font():
     """
     import platform
     import matplotlib
+    from matplotlib import font_manager
     
     system = platform.system()
     
     # 清除matplotlib字体缓存，强制重新扫描
-    import shutil
     import os
     cache_dir = matplotlib.get_cachedir()
-    for item in os.listdir(cache_dir):
-        if item.startswith('fontlist'):
-            try:
-                os.remove(os.path.join(cache_dir, item))
-            except:
-                pass
+    try:
+        for item in os.listdir(cache_dir):
+            if item.startswith('fontlist'):
+                try:
+                    os.remove(os.path.join(cache_dir, item))
+                except:
+                    pass
+    except Exception as e:
+        print(f"清除字体缓存时出错: {e}")
     
     # 重新加载字体管理器
-    matplotlib.font_manager._load_fontmanager(try_read_cache=False)
+    try:
+        matplotlib.font_manager._load_fontmanager(try_read_cache=False)
+    except:
+        pass
     
-    # 根据操作系统选择字体
-    if system == 'Windows':
-        font_list = ['Microsoft YaHei', 'SimHei', 'SimSun', 'NSimSun']
-    elif system == 'Darwin':
-        font_list = ['Arial Unicode MS', 'Heiti TC', 'PingFang HK', 'STHeiti']
-    else:
-        font_list = ['WenQuanYi Micro Hei', 'WenQuanYi Zen Hei', 'Noto Sans SC']
-    
-    # 查找可用的中文字体
-    available_fonts = [f.name for f in matplotlib.font_manager.fontManager.ttflist]
     chinese_font = None
+    font_path_found = None
     
-    for font in font_list:
-        if font in available_fonts:
-            chinese_font = font
-            break
+    # Windows系统：尝试直接通过字体文件路径加载
+    if system == 'Windows':
+        # 常见中文字体文件路径
+        font_paths = [
+            r'C:\Windows\Fonts\msyh.ttc',  # Microsoft YaHei
+            r'C:\Windows\Fonts\msyhbd.ttc',  # Microsoft YaHei Bold
+            r'C:\Windows\Fonts\simhei.ttf',  # SimHei
+            r'C:\Windows\Fonts\simsun.ttc',  # SimSun
+            r'C:\Windows\Fonts\simkai.ttf',  # KaiTi
+            r'C:\Windows\Fonts\simfang.ttf',  # FangSong
+        ]
+        
+        for font_path in font_paths:
+            if os.path.exists(font_path):
+                try:
+                    # 直接添加字体文件
+                    font_prop = font_manager.FontProperties(fname=font_path)
+                    chinese_font = font_prop.get_name()
+                    font_path_found = font_path
+                    # 将字体添加到matplotlib
+                    font_manager.fontManager.addfont(font_path)
+                    print(f"✓ 找到字体文件: {font_path}")
+                    break
+                except Exception as e:
+                    print(f"加载字体失败 {font_path}: {e}")
+                    continue
     
-    # 设置字体 - 关键：使用 font.family 和 font.sans-serif 组合
+    # 如果没有找到字体文件，尝试使用字体名称
+    if chinese_font is None:
+        # 根据操作系统选择字体列表
+        if system == 'Windows':
+            font_list = ['Microsoft YaHei', 'SimHei', 'SimSun', 'NSimSun', 'KaiTi', 'FangSong']
+        elif system == 'Darwin':
+            font_list = ['Arial Unicode MS', 'Heiti TC', 'PingFang HK', 'STHeiti', 'Hiragino Sans GB']
+        else:
+            font_list = ['WenQuanYi Micro Hei', 'WenQuanYi Zen Hei', 'Noto Sans SC', 'Source Han Sans CN']
+        
+        # 查找可用的中文字体
+        available_fonts = [f.name for f in matplotlib.font_manager.fontManager.ttflist]
+        
+        for font in font_list:
+            if font in available_fonts:
+                chinese_font = font
+                break
+    
+    # 设置字体参数 - 使用更兼容的方式
     if chinese_font:
-        # 重置所有字体设置
-        plt.rcParams.update({'font.family': 'sans-serif'})
-        plt.rcParams['font.sans-serif'] = [chinese_font, 'DejaVu Sans']
+        plt.rcParams['font.sans-serif'] = [chinese_font, 'SimHei', 'SimSun', 'Arial Unicode MS']
+        plt.rcParams['font.family'] = 'sans-serif'
         plt.rcParams['axes.unicode_minus'] = False
+        plt.rcParams['font.size'] = 10
         print(f"✓ 字体设置完成，使用字体: {chinese_font}")
     else:
         # 备用方案
-        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'DejaVu Sans']
+        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'SimSun', 'DejaVu Sans']
         plt.rcParams['axes.unicode_minus'] = False
         print("⚠ 使用备用字体设置")
     
-    # 设置图表风格
+    # 设置图表风格 - 不使用seaborn的默认字体设置
     sns.set_style("whitegrid")
+    sns.set_context("notebook", font_scale=1.0)
     
-    return chinese_font
+    # 返回字体属性对象，供后续使用
+    if font_path_found:
+        return font_manager.FontProperties(fname=font_path_found)
+    return None
 
 # ============================================
 # 第二部分：数据读取与生成模块
