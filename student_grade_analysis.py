@@ -14,8 +14,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib import font_manager as fm
+from matplotlib.font_manager import FontProperties
 import warnings
 warnings.filterwarnings('ignore')
+
+# 全局字体属性对象
+CHINESE_FONT = None
 
 # ============================================
 # 第一部分：环境配置与中文显示设置
@@ -25,60 +29,75 @@ def setup_chinese_font():
     """
     设置中文字体，解决中文乱码问题
     使用系统可用的中文字体
+    返回: FontProperties对象，用于后续绘图
     """
+    global CHINESE_FONT
     import platform
     import matplotlib
+    import os
+    import shutil
     
     system = platform.system()
     
-    # 清除matplotlib字体缓存，强制重新扫描
-    import shutil
-    import os
+    # 清除matplotlib字体缓存
     cache_dir = matplotlib.get_cachedir()
-    for item in os.listdir(cache_dir):
-        if item.startswith('fontlist'):
-            try:
-                os.remove(os.path.join(cache_dir, item))
-            except:
-                pass
+    if os.path.exists(cache_dir):
+        for item in os.listdir(cache_dir):
+            if 'font' in item.lower():
+                try:
+                    item_path = os.path.join(cache_dir, item)
+                    if os.path.isfile(item_path):
+                        os.remove(item_path)
+                except:
+                    pass
     
-    # 重新加载字体管理器
-    matplotlib.font_manager._load_fontmanager(try_read_cache=False)
-    
-    # 根据操作系统选择字体
+    # 根据操作系统选择字体文件路径
     if system == 'Windows':
-        font_list = ['Microsoft YaHei', 'SimHei', 'SimSun', 'NSimSun']
+        font_paths = [
+            'C:/Windows/Fonts/msyh.ttc',
+            'C:/Windows/Fonts/simhei.ttf',
+            'C:/Windows/Fonts/simsun.ttc',
+        ]
     elif system == 'Darwin':
-        font_list = ['Arial Unicode MS', 'Heiti TC', 'PingFang HK', 'STHeiti']
+        font_paths = [
+            '/System/Library/Fonts/PingFang.ttc',
+            '/System/Library/Fonts/STHeiti Light.ttc',
+        ]
     else:
-        font_list = ['WenQuanYi Micro Hei', 'WenQuanYi Zen Hei', 'Noto Sans SC']
+        font_paths = [
+            '/usr/share/fonts/truetype/wqy/wqy-microhei.ttc',
+            '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        ]
     
-    # 查找可用的中文字体
-    available_fonts = [f.name for f in matplotlib.font_manager.fontManager.ttflist]
-    chinese_font = None
-    
-    for font in font_list:
-        if font in available_fonts:
-            chinese_font = font
+    # 查找可用的字体文件
+    selected_font_path = None
+    for font_path in font_paths:
+        if os.path.exists(font_path):
+            selected_font_path = font_path
             break
     
-    # 设置字体 - 关键：使用 font.family 和 font.sans-serif 组合
-    if chinese_font:
-        # 重置所有字体设置
-        plt.rcParams.update({'font.family': 'sans-serif'})
-        plt.rcParams['font.sans-serif'] = [chinese_font, 'DejaVu Sans']
-        plt.rcParams['axes.unicode_minus'] = False
-        print(f"✓ 字体设置完成，使用字体: {chinese_font}")
+    if selected_font_path:
+        try:
+            fm.fontManager.addfont(selected_font_path)
+            CHINESE_FONT = FontProperties(fname=selected_font_path)
+            font_name = CHINESE_FONT.get_name()
+            
+            plt.rcParams['font.family'] = 'sans-serif'
+            plt.rcParams['font.sans-serif'] = [font_name, 'Microsoft YaHei', 'SimHei', 'SimSun']
+            plt.rcParams['axes.unicode_minus'] = False
+            
+            print(f"✓ 字体设置完成: {font_name}")
+        except Exception as e:
+            print(f"⚠ 字体加载失败: {e}")
+            CHINESE_FONT = None
     else:
-        # 备用方案
-        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'DejaVu Sans']
-        plt.rcParams['axes.unicode_minus'] = False
-        print("⚠ 使用备用字体设置")
+        print("⚠ 未找到中文字体文件")
+        CHINESE_FONT = None
     
     # 设置图表风格
     sns.set_style("whitegrid")
     
-    return chinese_font
+    return CHINESE_FONT
 
 # ============================================
 # 第二部分：数据读取与生成模块
@@ -376,6 +395,28 @@ def identify_special_students(df):
 # 第五部分：可视化模块
 # ============================================
 
+def apply_chinese_font(ax, title=None, xlabel=None, ylabel=None, xticklabels=None):
+    """
+    在坐标轴上应用中文字体
+    """
+    global CHINESE_FONT
+    if CHINESE_FONT is None:
+        return
+    
+    if title:
+        ax.set_title(title, fontproperties=CHINESE_FONT, fontsize=14, fontweight='bold')
+    if xlabel:
+        ax.set_xlabel(xlabel, fontproperties=CHINESE_FONT, fontsize=12)
+    if ylabel:
+        ax.set_ylabel(ylabel, fontproperties=CHINESE_FONT, fontsize=12)
+    if xticklabels:
+        ax.set_xticklabels(xticklabels, fontproperties=CHINESE_FONT)
+    
+    for label in ax.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+
 def plot_subject_distribution(df):
     """
     绘制各科成绩分布图（直方图和箱线图）
@@ -400,15 +441,24 @@ def plot_subject_distribution(df):
         
         # 添加均值线
         mean_val = df[subject].mean()
-        ax.axvline(mean_val, color='red', linestyle='--', linewidth=2, label=f'均值: {mean_val:.1f}')
+        ax.axvline(mean_val, color='red', linestyle='--', linewidth=2)
         
-        ax.set_title(f'{subject}成绩分布', fontsize=14, fontweight='bold')
-        ax.set_xlabel('分数', fontsize=12)
-        ax.set_ylabel('人数', fontsize=12)
-        ax.legend()
+        ax.set_title(f'{subject}成绩分布', fontproperties=CHINESE_FONT, fontsize=14, fontweight='bold')
+        ax.set_xlabel('分数', fontproperties=CHINESE_FONT, fontsize=12)
+        ax.set_ylabel('人数', fontproperties=CHINESE_FONT, fontsize=12)
+        
+        # 设置图例
+        legend = ax.legend([f'均值: {mean_val:.1f}'], prop=CHINESE_FONT)
+        
         ax.set_xlim(0, 100)
+        
+        # 应用字体到刻度标签
+        for label in ax.get_xticklabels():
+            label.set_fontproperties(CHINESE_FONT)
+        for label in ax.get_yticklabels():
+            label.set_fontproperties(CHINESE_FONT)
     
-    plt.suptitle('各科成绩分布直方图', fontsize=16, fontweight='bold', y=1.02)
+    fig.suptitle('各科成绩分布直方图', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold', y=1.02)
     plt.tight_layout()
     plt.savefig('各科成绩分布直方图.png', dpi=300, bbox_inches='tight')
     plt.show()
@@ -425,11 +475,17 @@ def plot_subject_distribution(df):
         patch.set_facecolor(color)
         patch.set_alpha(0.7)
     
-    ax.set_title('各科成绩箱线图对比', fontsize=16, fontweight='bold')
-    ax.set_xlabel('科目', fontsize=12)
-    ax.set_ylabel('分数', fontsize=12)
+    ax.set_title('各科成绩箱线图对比', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
+    ax.set_xlabel('科目', fontproperties=CHINESE_FONT, fontsize=12)
+    ax.set_ylabel('分数', fontproperties=CHINESE_FONT, fontsize=12)
     ax.set_ylim(0, 100)
     ax.grid(True, alpha=0.3)
+    
+    # 应用字体到刻度标签
+    for label in ax.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     plt.tight_layout()
     plt.savefig('各科成绩箱线图.png', dpi=300, bbox_inches='tight')
@@ -450,11 +506,19 @@ def plot_correlation_heatmap(df):
     fig, ax = plt.subplots(figsize=(10, 8))
     
     # 绘制热力图
-    sns.heatmap(corr_matrix, annot=True, cmap='RdYlBu_r', center=0,
+    hm = sns.heatmap(corr_matrix, annot=True, cmap='RdYlBu_r', center=0,
                 square=True, linewidths=1, cbar_kws={"shrink": .8},
                 fmt='.2f', ax=ax)
     
-    ax.set_title('各科成绩相关性热力图', fontsize=16, fontweight='bold')
+    ax.set_title('各科成绩相关性热力图', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
+    
+    # 应用字体到刻度标签
+    for label in ax.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+        label.set_rotation(0)
+    for label in ax.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+        label.set_rotation(0)
     
     plt.tight_layout()
     plt.savefig('各科成绩相关性热力图.png', dpi=300, bbox_inches='tight')
@@ -515,14 +579,19 @@ def plot_class_comparison(df):
                     textcoords="offset points",
                     ha='center', va='bottom', fontsize=9)
     
-    ax.set_xlabel('科目', fontsize=12)
-    ax.set_ylabel('平均分', fontsize=12)
-    ax.set_title('各班各科平均分对比', fontsize=16, fontweight='bold')
+    ax.set_xlabel('科目', fontproperties=CHINESE_FONT, fontsize=12)
+    ax.set_ylabel('平均分', fontproperties=CHINESE_FONT, fontsize=12)
+    ax.set_title('各班各科平均分对比', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
     ax.set_xticks(x)
-    ax.set_xticklabels(subjects)
-    ax.legend()
+    ax.set_xticklabels(subjects, fontproperties=CHINESE_FONT)
+    ax.legend(prop=CHINESE_FONT)
     ax.set_ylim(0, 100)
     ax.grid(True, alpha=0.3, axis='y')
+    
+    for label in ax.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     plt.tight_layout()
     plt.savefig('班级各科平均分对比.png', dpi=300, bbox_inches='tight')
@@ -538,16 +607,21 @@ def plot_class_comparison(df):
     bp = axes[0].boxplot(class_total_data, labels=['高三(1)班', '高三(2)班'], patch_artist=True)
     bp['boxes'][0].set_facecolor('#4ECDC4')
     bp['boxes'][1].set_facecolor('#FF6B6B')
-    axes[0].set_title('各班总分箱线图对比', fontsize=14, fontweight='bold')
-    axes[0].set_ylabel('总分', fontsize=12)
+    axes[0].set_title('各班总分箱线图对比', fontproperties=CHINESE_FONT, fontsize=14, fontweight='bold')
+    axes[0].set_ylabel('总分', fontproperties=CHINESE_FONT, fontsize=12)
     axes[0].grid(True, alpha=0.3)
+    
+    for label in axes[0].get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in axes[0].get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     # 总分平均分柱状图
     class_total_avg = df.groupby('班级')['总分'].mean()
     bars = axes[1].bar(class_total_avg.index, class_total_avg.values, 
                        color=['#4ECDC4', '#FF6B6B'], alpha=0.8)
-    axes[1].set_title('各班总分平均分对比', fontsize=14, fontweight='bold')
-    axes[1].set_ylabel('平均分', fontsize=12)
+    axes[1].set_title('各班总分平均分对比', fontproperties=CHINESE_FONT, fontsize=14, fontweight='bold')
+    axes[1].set_ylabel('平均分', fontproperties=CHINESE_FONT, fontsize=12)
     
     for bar in bars:
         height = bar.get_height()
@@ -558,6 +632,11 @@ def plot_class_comparison(df):
                         ha='center', va='bottom', fontsize=11, fontweight='bold')
     
     axes[1].grid(True, alpha=0.3, axis='y')
+    
+    for label in axes[1].get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in axes[1].get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     plt.tight_layout()
     plt.savefig('班级总分对比.png', dpi=300, bbox_inches='tight')
@@ -612,14 +691,19 @@ def plot_gender_comparison(df):
                     textcoords="offset points",
                     ha='center', va='bottom', fontsize=9)
     
-    ax.set_xlabel('科目', fontsize=12)
-    ax.set_ylabel('平均分', fontsize=12)
-    ax.set_title('男女生各科平均分对比', fontsize=16, fontweight='bold')
+    ax.set_xlabel('科目', fontproperties=CHINESE_FONT, fontsize=12)
+    ax.set_ylabel('平均分', fontproperties=CHINESE_FONT, fontsize=12)
+    ax.set_title('男女生各科平均分对比', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
     ax.set_xticks(x)
-    ax.set_xticklabels(subjects)
-    ax.legend()
+    ax.set_xticklabels(subjects, fontproperties=CHINESE_FONT)
+    ax.legend(prop=CHINESE_FONT)
     ax.set_ylim(0, 100)
     ax.grid(True, alpha=0.3, axis='y')
+    
+    for label in ax.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     plt.tight_layout()
     plt.savefig('性别成绩对比.png', dpi=300, bbox_inches='tight')
@@ -652,8 +736,8 @@ def plot_score_segments_pie(df):
     # 饼图
     wedges, texts, autotexts = ax1.pie(segment_counts, labels=labels, autopct='%1.1f%%',
                                         colors=colors, startangle=90,
-                                        textprops={'fontsize': 11})
-    ax1.set_title('总分分数段分布饼图', fontsize=16, fontweight='bold')
+                                        textprops={'fontproperties': CHINESE_FONT, 'fontsize': 11})
+    ax1.set_title('总分分数段分布饼图', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
     
     # 美化百分比文字
     for autotext in autotexts:
@@ -664,9 +748,9 @@ def plot_score_segments_pie(df):
     # 柱状图
     bars = ax2.bar(range(len(segment_counts)), segment_counts.values, color=colors, alpha=0.8)
     ax2.set_xticks(range(len(labels)))
-    ax2.set_xticklabels(labels, rotation=15, ha='right')
-    ax2.set_ylabel('人数', fontsize=12)
-    ax2.set_title('总分分数段人数分布', fontsize=16, fontweight='bold')
+    ax2.set_xticklabels(labels, fontproperties=CHINESE_FONT, rotation=15, ha='right')
+    ax2.set_ylabel('人数', fontproperties=CHINESE_FONT, fontsize=12)
+    ax2.set_title('总分分数段人数分布', fontproperties=CHINESE_FONT, fontsize=16, fontweight='bold')
     ax2.grid(True, alpha=0.3, axis='y')
     
     # 添加数值标签
@@ -676,7 +760,12 @@ def plot_score_segments_pie(df):
                     xy=(bar.get_x() + bar.get_width() / 2, height),
                     xytext=(0, 3),
                     textcoords="offset points",
-                    ha='center', va='bottom', fontsize=11, fontweight='bold')
+                    ha='center', va='bottom', fontproperties=CHINESE_FONT, fontsize=11, fontweight='bold')
+    
+    for label in ax2.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax2.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     plt.tight_layout()
     plt.savefig('总分分数段分布.png', dpi=300, bbox_inches='tight')
@@ -707,17 +796,18 @@ def plot_comprehensive_dashboard(df):
     ax1.plot(angles, avg_scores, 'o-', linewidth=2, color='#4ECDC4')
     ax1.fill(angles, avg_scores, alpha=0.25, color='#4ECDC4')
     ax1.set_xticks(angles[:-1])
-    ax1.set_xticklabels(subjects)
+    ax1.set_xticklabels(subjects, fontproperties=CHINESE_FONT)
     ax1.set_ylim(0, 100)
-    ax1.set_title('各科平均分雷达图', fontsize=12, fontweight='bold', pad=20)
+    ax1.set_title('各科平均分雷达图', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold', pad=20)
     
     # 2. 班级人数分布
     ax2 = fig.add_subplot(gs[0, 1])
     class_counts = df['班级'].value_counts()
     colors = ['#4ECDC4', '#FF6B6B']
     wedges, texts, autotexts = ax2.pie(class_counts, labels=class_counts.index, 
-                                        autopct='%1.1f%%', colors=colors, startangle=90)
-    ax2.set_title('班级人数分布', fontsize=12, fontweight='bold')
+                                        autopct='%1.1f%%', colors=colors, startangle=90,
+                                        textprops={'fontproperties': CHINESE_FONT})
+    ax2.set_title('班级人数分布', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold')
     for autotext in autotexts:
         autotext.set_color('white')
         autotext.set_fontweight('bold')
@@ -727,8 +817,9 @@ def plot_comprehensive_dashboard(df):
     gender_counts = df['性别'].value_counts()
     colors_gender = ['#45B7D1', '#FF69B4']
     wedges, texts, autotexts = ax3.pie(gender_counts, labels=gender_counts.index, 
-                                        autopct='%1.1f%%', colors=colors_gender, startangle=90)
-    ax3.set_title('性别比例分布', fontsize=12, fontweight='bold')
+                                        autopct='%1.1f%%', colors=colors_gender, startangle=90,
+                                        textprops={'fontproperties': CHINESE_FONT})
+    ax3.set_title('性别比例分布', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold')
     for autotext in autotexts:
         autotext.set_color('white')
         autotext.set_fontweight('bold')
@@ -737,31 +828,44 @@ def plot_comprehensive_dashboard(df):
     ax4 = fig.add_subplot(gs[1, 0])
     pass_rates = [(df[sub] >= 60).mean() * 100 for sub in subjects]
     bars = ax4.barh(subjects, pass_rates, color='#6BCB77', alpha=0.8)
-    ax4.set_xlabel('及格率 (%)', fontsize=10)
-    ax4.set_title('各科及格率', fontsize=12, fontweight='bold')
+    ax4.set_xlabel('及格率 (%)', fontproperties=CHINESE_FONT, fontsize=10)
+    ax4.set_title('各科及格率', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold')
     ax4.set_xlim(0, 100)
+    ax4.set_yticklabels(subjects, fontproperties=CHINESE_FONT)
     for i, (bar, rate) in enumerate(zip(bars, pass_rates)):
         ax4.text(rate + 1, i, f'{rate:.1f}%', va='center', fontsize=9)
+    for label in ax4.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax4.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     # 5. 各科优秀率对比
     ax5 = fig.add_subplot(gs[1, 1])
     excellent_rates = [(df[sub] >= 85).mean() * 100 for sub in subjects]
     bars = ax5.barh(subjects, excellent_rates, color='#FFD93D', alpha=0.8)
-    ax5.set_xlabel('优秀率 (%)', fontsize=10)
-    ax5.set_title('各科优秀率', fontsize=12, fontweight='bold')
+    ax5.set_xlabel('优秀率 (%)', fontproperties=CHINESE_FONT, fontsize=10)
+    ax5.set_title('各科优秀率', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold')
     ax5.set_xlim(0, 100)
+    ax5.set_yticklabels(subjects, fontproperties=CHINESE_FONT)
     for i, (bar, rate) in enumerate(zip(bars, excellent_rates)):
         ax5.text(rate + 1, i, f'{rate:.1f}%', va='center', fontsize=9)
+    for label in ax5.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax5.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     # 6. 总分分布直方图
     ax6 = fig.add_subplot(gs[1, 2])
     ax6.hist(df['总分'], bins=20, color='#96CEB4', alpha=0.8, edgecolor='white')
-    ax6.axvline(df['总分'].mean(), color='red', linestyle='--', linewidth=2, 
-                label=f'均值: {df["总分"].mean():.1f}')
-    ax6.set_xlabel('总分', fontsize=10)
-    ax6.set_ylabel('人数', fontsize=10)
-    ax6.set_title('总分分布直方图', fontsize=12, fontweight='bold')
-    ax6.legend()
+    ax6.axvline(df['总分'].mean(), color='red', linestyle='--', linewidth=2)
+    ax6.set_xlabel('总分', fontproperties=CHINESE_FONT, fontsize=10)
+    ax6.set_ylabel('人数', fontproperties=CHINESE_FONT, fontsize=10)
+    ax6.set_title('总分分布直方图', fontproperties=CHINESE_FONT, fontsize=12, fontweight='bold')
+    ax6.legend([f'均值: {df["总分"].mean():.1f}'], prop=CHINESE_FONT)
+    for label in ax6.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax6.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
     # 7. 班级总分分布小提琴图
     ax7 = fig.add_subplot(gs[2, :])
@@ -773,12 +877,16 @@ def plot_comprehensive_dashboard(df):
         pc.set_alpha(0.7)
     
     ax7.set_xticks([1, 2])
-    ax7.set_xticklabels(df['班级'].unique())
-    ax7.set_ylabel('总分', fontsize=12)
-    ax7.set_title('各班总分分布小提琴图', fontsize=14, fontweight='bold')
+    ax7.set_xticklabels(df['班级'].unique(), fontproperties=CHINESE_FONT)
+    ax7.set_ylabel('总分', fontproperties=CHINESE_FONT, fontsize=12)
+    ax7.set_title('各班总分分布小提琴图', fontproperties=CHINESE_FONT, fontsize=14, fontweight='bold')
     ax7.grid(True, alpha=0.3, axis='y')
+    for label in ax7.get_xticklabels():
+        label.set_fontproperties(CHINESE_FONT)
+    for label in ax7.get_yticklabels():
+        label.set_fontproperties(CHINESE_FONT)
     
-    plt.suptitle('学生成绩综合分析仪表板', fontsize=18, fontweight='bold', y=0.98)
+    fig.suptitle('学生成绩综合分析仪表板', fontproperties=CHINESE_FONT, fontsize=18, fontweight='bold', y=0.98)
     
     plt.savefig('综合分析仪表板.png', dpi=300, bbox_inches='tight')
     plt.show()
