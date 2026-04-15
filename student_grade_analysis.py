@@ -31,6 +31,9 @@ def setup_chinese_font():
     
     system = platform.system()
     
+    # 第一步：先设置基础的seaborn样式（不带字体参数）
+    sns.set_style("whitegrid")
+    
     # 清除matplotlib字体缓存，强制重新扫描
     import shutil
     import os
@@ -62,21 +65,27 @@ def setup_chinese_font():
             chinese_font = font
             break
     
-    # 设置字体 - 关键：使用 font.family 和 font.sans-serif 组合
+    # 【最关键】设置字体 - 这是最后一步，确保不会被覆盖
+    font_to_use = chinese_font if chinese_font else 'SimHei'
+    
+    # 强制设置matplotlib的字体配置 - 这是最可靠的方式
+    font_sans_serif = [font_to_use, 'SimHei', 'Microsoft YaHei', 'SimSun', 'DejaVu Sans']
+    
+    plt.rcParams['font.family'] = 'sans-serif'
+    plt.rcParams['font.sans-serif'] = font_sans_serif
+    plt.rcParams['axes.unicode_minus'] = False
+    
+    # 额外配置：确保seaborn使用这些字体设置
+    sns.set_context("notebook", rc={
+        'font.family': 'sans-serif',
+        'font.sans-serif': font_sans_serif,
+        'axes.unicode_minus': False
+    })
+    
     if chinese_font:
-        # 重置所有字体设置
-        plt.rcParams.update({'font.family': 'sans-serif'})
-        plt.rcParams['font.sans-serif'] = [chinese_font, 'DejaVu Sans']
-        plt.rcParams['axes.unicode_minus'] = False
         print(f"✓ 字体设置完成，使用字体: {chinese_font}")
     else:
-        # 备用方案
-        plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'DejaVu Sans']
-        plt.rcParams['axes.unicode_minus'] = False
-        print("⚠ 使用备用字体设置")
-    
-    # 设置图表风格
-    sns.set_style("whitegrid")
+        print("⚠ 使用备用字体设置: SimHei")
     
     return chinese_font
 
